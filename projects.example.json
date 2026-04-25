@@ -1,0 +1,5 @@
+{
+  "spoonworks": { "path": "/root/spoonworks", "defaultBranch": "main" },
+  "dash":       { "path": "/root/dash",       "defaultBranch": "main" },
+  "darksignal": { "path": "/root/darksignal", "defaultBranch": "main" }
+}
