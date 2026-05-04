@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "HTTP MCP server exposing Claude Code as a callable tool for local agents",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "build": "tsc",
