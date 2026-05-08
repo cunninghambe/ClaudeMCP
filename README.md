@@ -210,6 +210,37 @@ curl -s -X POST http://127.0.0.1:3101/mcp \
   }'
 ```
 
+## Registering from OpenClaw
+
+OpenClaw 2026.5+ accepts `streamable-http` as an MCP transport. One command wires ClaudeMCP in:
+
+```bash
+openclaw mcp set claude '{"transport":"streamable-http","url":"http://127.0.0.1:3101/mcp"}'
+# Gateway hot-reloads on config change; restart only if it doesn't pick up:
+# systemctl --user restart openclaw-gateway
+```
+
+After registration, OpenClaw agents gain native `mcp__claude__claude_run` and `mcp__claude__claude_job_status` tools.
+
+## Session resume across calls
+
+The `sessionId` parameter on `claude_run` is the reason to call ClaudeMCP instead of `claude -p` directly. Pass the `sessionId` from a previous job's result back on the next call, and Claude continues the prior conversation (`--resume <sessionId>`) instead of starting cold. ClaudeMCP persists the sessionId alongside each job in SQLite, so it survives daemon restarts.
+
+The calling agent owns the mapping from "thread of work" to sessionId. A simple ledger works:
+
+```jsonc
+// claude-sessions.json — keyed by topic slug the agent picks
+{
+  "spoonworks-orders-bug":    { "sessionId": "9f2d4e8a-…", "project": "spoonworks", "lastUsedAt": "2026-05-08T20:30:00Z" },
+  "darksignal-pricing-model": { "sessionId": "5e7a1b3c-…", "project": "darksignal", "lastUsedAt": "2026-05-08T18:15:00Z" }
+}
+```
+
+Per call: read the topic from the ledger, pass `sessionId` to `claude_run` (omit for fresh sessions), capture the new `sessionId` from the job result, write it back. Two rules:
+
+- **Don't issue parallel `claude_run` calls on the same `sessionId`** — `--resume` races the conversation file. Serialize per topic; if you need parallel work, use separate topics.
+- **If a sessionId can't be resumed** (long-idle, OAuth refresh, claude data wipe), `claude_run` returns an error. Drop the topic from the ledger and retry without `sessionId` to start fresh.
+
 ## Recursion Guard
 
 When ClaudeMCP spawns `claude -p`, it sets `CLAUDE_MCP_DEPTH=<parent+1>` in the child environment. If a spawned Claude tries to call `claude_run` or `claude_build` on this same MCP server, the server reads `CLAUDE_MCP_DEPTH` from the `x-mcp-depth` request header (set by the nested Claude MCP client) and rejects any call where `depth >= CLAUDE_MCP_MAX_DEPTH` (default 2) with error code `recursion_limit_exceeded`.
