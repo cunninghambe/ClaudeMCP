@@ -4,6 +4,7 @@ data/
 *.log
 .env
 .env.local
+projects.json
 # SQLite test artifact files (better-sqlite3 URI workaround)
 file:*
 :memory:*

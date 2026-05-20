@@ -7,7 +7,7 @@ import { log } from './log.js';
 
 const envSchema = z.object({
   CLAUDE_CODE_OAUTH_TOKEN: z.string().min(1),
-  CLAUDE_BIN: z.string().default('/root/.local/bin/claude'),
+  CLAUDE_BIN: z.string().default('claude'),
   CLAUDE_MCP_PORT: z.coerce.number().int().default(3101),
   CLAUDE_MCP_DB_PATH: z.string().default('./data/jobs.db'),
   CLAUDE_MCP_MAX_DEPTH: z.coerce.number().int().default(2),
