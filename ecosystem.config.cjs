@@ -3,7 +3,7 @@ module.exports = {
     {
       name: 'claude-mcp',
       script: 'dist/index.js',
-      cwd: '/root/ClaudeMCP',
+      cwd: __dirname,
       autorestart: true,
       max_restarts: 10,
       min_uptime: '10s',
