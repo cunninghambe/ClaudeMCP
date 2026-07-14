@@ -13,6 +13,10 @@ export type RunJobParams = {
   sessionId: string | null;
   allowedTools: string[];
   timeoutMs: number;
+  /** Pinned model for this job; omitted/null = claude CLI default. */
+  model?: string | null;
+  /** Effort level for this job; omitted/null = claude CLI default. */
+  effort?: string | null;
   depth: number;
   config: Config;
   store: JobStore;
@@ -117,25 +121,41 @@ export function intersectTools(requested: string[], defaultTools: string[]): Too
   return { ok: true, tools: [...allowed] };
 }
 
-export function runJob(params: RunJobParams): void {
-  const {
-    jobId, projectPath, prompt, sessionId, allowedTools, timeoutMs,
-    depth, config, store, logDir, onComplete, projectName,
-  } = params;
+export type BuildClaudeArgsParams = {
+  sessionId: string | null;
+  allowedTools: string[];
+  model?: string | null;
+  effort?: string | null;
+};
 
+/** Build the argv for a `claude -p` invocation (pure; prompt goes via stdin). */
+export function buildClaudeArgs(params: BuildClaudeArgsParams): string[] {
   const args: string[] = [
     '-p',
     '--output-format=json',
     '--fallback-model', 'claude-sonnet-5',
     '--permission-mode', 'default',
-    '--allowed-tools', allowedTools.join(' '),
+    '--allowed-tools', params.allowedTools.join(' '),
   ];
 
-  if (sessionId) {
-    args.push('--resume', sessionId);
+  if (params.model) args.push('--model', params.model);
+  if (params.effort) args.push('--effort', params.effort);
+
+  if (params.sessionId) {
+    args.push('--resume', params.sessionId);
   } else {
     args.push('--session-id', randomUUID());
   }
+  return args;
+}
+
+export function runJob(params: RunJobParams): void {
+  const {
+    jobId, projectPath, prompt, sessionId, allowedTools, timeoutMs,
+    model, effort, depth, config, store, logDir, onComplete, projectName,
+  } = params;
+
+  const args = buildClaudeArgs({ sessionId, allowedTools, model, effort });
   // Prompt is piped via stdin instead of passed as a positional arg.
   // Avoids cmd.exe quoting hazards on Windows (where `shell: true` is required
   // to invoke the npm `claude.cmd` shim) and is harmless on POSIX.

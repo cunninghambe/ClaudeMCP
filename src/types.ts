@@ -8,6 +8,10 @@ export type JobState =
 
 export type JobKind = 'run' | 'build';
 
+/** Effort levels accepted by the claude CLI's --effort flag. */
+export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+export type Effort = (typeof EFFORT_LEVELS)[number];
+
 export type Job = {
   id: string;
   kind: JobKind;
@@ -25,6 +29,10 @@ export type Job = {
   allowedTools: string[] | null;
   /** Requested timeout in ms; null = omitted (per-kind default applies at dequeue). */
   timeoutMs: number | null;
+  /** Requested model; null = omitted (claude CLI default model). */
+  model: string | null;
+  /** Requested effort level; null = omitted (claude CLI default effort). */
+  effort: string | null;
   depth: number;
   enqueuedAt: string;
   startedAt: string | null;

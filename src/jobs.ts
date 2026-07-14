@@ -15,6 +15,10 @@ export type CreateJobParams = {
   allowedTools?: string[] | null;
   /** Requested timeout in ms. Omitted → stored as NULL (per-kind default at dequeue). */
   timeoutMs?: number | null;
+  /** Requested model. Omitted → stored as NULL (claude CLI default). */
+  model?: string | null;
+  /** Requested effort level. Omitted → stored as NULL (claude CLI default). */
+  effort?: string | null;
   depth: number;
 };
 
@@ -33,6 +37,8 @@ export type JobRow = {
   commit_sha: string | null;
   allowed_tools: string | null;
   timeout_ms: number | null;
+  model: string | null;
+  effort: string | null;
   depth: number;
   enqueued_at: string;
   started_at: string | null;
@@ -55,6 +61,8 @@ CREATE TABLE IF NOT EXISTS jobs (
   commit_sha TEXT,
   allowed_tools TEXT,
   timeout_ms INTEGER,
+  model TEXT,
+  effort TEXT,
   depth INTEGER NOT NULL DEFAULT 0,
   enqueued_at TEXT NOT NULL,
   started_at TEXT,
@@ -99,6 +107,8 @@ function rowToJob(row: JobRow): Job {
     commitSha: row.commit_sha,
     allowedTools: parseAllowedTools(row.allowed_tools),
     timeoutMs: row.timeout_ms,
+    model: row.model,
+    effort: row.effort,
     depth: row.depth,
     enqueuedAt: row.enqueued_at,
     startedAt: row.started_at,
@@ -151,6 +161,14 @@ export class JobStore {
       this.db.exec(`ALTER TABLE jobs ADD COLUMN timeout_ms INTEGER`);
       log.info('migrated jobs table: added timeout_ms column');
     }
+    if (!names.has('model')) {
+      this.db.exec(`ALTER TABLE jobs ADD COLUMN model TEXT`);
+      log.info('migrated jobs table: added model column');
+    }
+    if (!names.has('effort')) {
+      this.db.exec(`ALTER TABLE jobs ADD COLUMN effort TEXT`);
+      log.info('migrated jobs table: added effort column');
+    }
   }
 
   private recoverInterrupted(): void {
@@ -187,9 +205,9 @@ export class JobStore {
         ? JSON.stringify(params.allowedTools)
         : null;
     this.db.prepare(`
-      INSERT INTO jobs (id, kind, project_name, prompt, branch, state, session_id, allowed_tools, timeout_ms, depth, enqueued_at)
-      VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?)
-    `).run(id, params.kind, params.projectName, params.prompt, params.branch ?? null, params.sessionId ?? null, allowedTools, params.timeoutMs ?? null, params.depth, now);
+      INSERT INTO jobs (id, kind, project_name, prompt, branch, state, session_id, allowed_tools, timeout_ms, model, effort, depth, enqueued_at)
+      VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, params.kind, params.projectName, params.prompt, params.branch ?? null, params.sessionId ?? null, allowedTools, params.timeoutMs ?? null, params.model ?? null, params.effort ?? null, params.depth, now);
     return this.getJob(id)!;
   }
 

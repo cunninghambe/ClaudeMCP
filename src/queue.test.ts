@@ -190,6 +190,48 @@ describe('queue dequeue re-applies the persisted allowlist (fail closed)', () =>
 
     expect(runJobMock.mock.calls[1][0].timeoutMs).toBe(1_800_000);
   });
+
+  it('dequeues a queued job with its OWN persisted model and effort', async () => {
+    const project = 'proj-model-effort';
+    const job1 = store.createJob({ kind: 'run', projectName: project, prompt: 'first', depth: 0 });
+    enqueueJob(store, job1, [...DEFAULT_RUN_TOOLS]);
+    await tick();
+
+    const job2 = store.createJob({
+      kind: 'run',
+      projectName: project,
+      prompt: 'second',
+      depth: 0,
+      allowedTools: ['Bash'],
+      model: 'claude-fable-5',
+      effort: 'low',
+    });
+    enqueueJob(store, job2, ['Bash']);
+
+    completeFirstJob(store, project);
+
+    expect(runJobMock).toHaveBeenCalledTimes(2);
+    const dequeued = runJobMock.mock.calls[1][0];
+    expect(dequeued.jobId).toBe(job2.id);
+    expect(dequeued.model).toBe('claude-fable-5');
+    expect(dequeued.effort).toBe('low');
+  });
+
+  it('dequeues a queued job without model/effort with none set (default model)', async () => {
+    const project = 'proj-model-default';
+    const job1 = store.createJob({ kind: 'run', projectName: project, prompt: 'first', depth: 0 });
+    enqueueJob(store, job1, [...DEFAULT_RUN_TOOLS]);
+    await tick();
+
+    const job2 = store.createJob({ kind: 'run', projectName: project, prompt: 'second', depth: 0 });
+    enqueueJob(store, job2, [...DEFAULT_RUN_TOOLS]);
+
+    completeFirstJob(store, project);
+
+    const dequeued = runJobMock.mock.calls[1][0];
+    expect(dequeued.model ?? null).toBeNull();
+    expect(dequeued.effort ?? null).toBeNull();
+  });
 });
 
 describe('migration safety: pre-existing DBs without the new columns', () => {
@@ -247,6 +289,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     expect(legacy.state).toBe('queued');
     expect(legacy.allowedTools).toBeNull();
     expect(legacy.timeoutMs).toBeNull();
+    expect(legacy.model).toBeNull();
+    expect(legacy.effort).toBeNull();
 
     // Occupy the slot, then complete → legacy row dequeues with defaults
     const job1 = store.createJob({ kind: 'run', projectName: 'proj-legacy', prompt: 'first', depth: 0 });

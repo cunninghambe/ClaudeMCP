@@ -4,6 +4,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import type { JobStore } from './jobs.js';
 import type { Config } from './types.js';
+import { EFFORT_LEVELS } from './types.js';
 import { log } from './log.js';
 import { handleClaudeRun } from './tools/claudeRun.js';
 import { handleClaudeBuild } from './tools/claudeBuild.js';
@@ -45,6 +46,8 @@ function registerTools(server: McpServer, store: JobStore, config: Config, getDe
       sessionId: z.string().optional().describe('Resume an existing Claude session'),
       allowedTools: z.array(z.string()).optional().describe('Tool allowlist (intersected with server max; the job fails if no requested tool is permitted — defaults are never substituted)'),
       timeoutMs: z.number().int().min(1).max(21_600_000).optional().describe('Hard kill timeout in ms (default 1800000)'),
+      model: z.string().min(1).optional().describe('Pin the model for this job (e.g. "claude-fable-5", "claude-opus-4-8"); omitted = claude CLI default'),
+      effort: z.enum(EFFORT_LEVELS).optional().describe('Effort level for this job (low, medium, high, xhigh, max); omitted = claude CLI default'),
     },
     async (args) => {
       try {

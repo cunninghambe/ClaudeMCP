@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { intersectTools, DEFAULT_RUN_TOOLS, DEFAULT_BUILD_TOOLS } from './runner.js';
+import { buildClaudeArgs, intersectTools, DEFAULT_RUN_TOOLS, DEFAULT_BUILD_TOOLS } from './runner.js';
 
 // Note: We test intersectTools (pure logic) without spawning claude.
 // Full spawn tests would require a mock; that's covered by integration smoke tests.
@@ -102,5 +102,47 @@ describe('intersectTools', () => {
   it('Agent is in DEFAULT_BUILD_TOOLS but not DEFAULT_RUN_TOOLS', () => {
     expect(DEFAULT_BUILD_TOOLS).toContain('Agent');
     expect(DEFAULT_RUN_TOOLS).not.toContain('Agent');
+  });
+});
+
+describe('buildClaudeArgs', () => {
+  const base = { sessionId: null, allowedTools: ['Bash', 'Read'] };
+
+  it('appends --model and --effort when both are set', () => {
+    const args = buildClaudeArgs({ ...base, model: 'claude-fable-5', effort: 'xhigh' });
+    expect(args[args.indexOf('--model') + 1]).toBe('claude-fable-5');
+    expect(args[args.indexOf('--effort') + 1]).toBe('xhigh');
+  });
+
+  it('appends only --model when effort is omitted', () => {
+    const args = buildClaudeArgs({ ...base, model: 'claude-opus-4-8' });
+    expect(args[args.indexOf('--model') + 1]).toBe('claude-opus-4-8');
+    expect(args).not.toContain('--effort');
+  });
+
+  it('omits --model and --effort when not set (current behavior)', () => {
+    const args = buildClaudeArgs(base);
+    expect(args).not.toContain('--model');
+    expect(args).not.toContain('--effort');
+  });
+
+  it('keeps the existing fallback model and core flags regardless of model/effort', () => {
+    for (const params of [base, { ...base, model: 'claude-fable-5', effort: 'max' }]) {
+      const args = buildClaudeArgs(params);
+      expect(args[args.indexOf('--fallback-model') + 1]).toBe('claude-sonnet-5');
+      expect(args[args.indexOf('--allowed-tools') + 1]).toBe('Bash Read');
+      expect(args).toContain('-p');
+      expect(args).toContain('--output-format=json');
+    }
+  });
+
+  it('uses --resume for an existing session and --session-id for a new one', () => {
+    const resumed = buildClaudeArgs({ ...base, sessionId: 'sess-123' });
+    expect(resumed[resumed.indexOf('--resume') + 1]).toBe('sess-123');
+    expect(resumed).not.toContain('--session-id');
+
+    const fresh = buildClaudeArgs(base);
+    expect(fresh).toContain('--session-id');
+    expect(fresh).not.toContain('--resume');
   });
 });

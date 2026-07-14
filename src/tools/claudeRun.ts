@@ -4,6 +4,7 @@ import { enqueue } from '../queue.js';
 import { getProject, getProjects } from '../config.js';
 import type { JobStore } from '../jobs.js';
 import type { Config } from '../types.js';
+import { EFFORT_LEVELS } from '../types.js';
 
 export const claudeRunSchema = z.object({
   project: z.string().min(1),
@@ -11,6 +12,8 @@ export const claudeRunSchema = z.object({
   sessionId: z.string().optional(),
   allowedTools: z.array(z.string()).optional(),
   timeoutMs: z.number().int().min(1).max(21_600_000).optional(),
+  model: z.string().min(1).optional(),
+  effort: z.enum(EFFORT_LEVELS).optional(),
 });
 
 export type ClaudeRunInput = z.infer<typeof claudeRunSchema>;
@@ -45,6 +48,8 @@ export function handleClaudeRun(
     // allowlist (re-intersected fail-closed) at dequeue — never defaults.
     allowedTools: input.allowedTools ?? null,
     timeoutMs,
+    model: input.model ?? null,
+    effort: input.effort ?? null,
     depth: requestDepth,
   });
 
@@ -67,6 +72,8 @@ export function handleClaudeRun(
     sessionId: input.sessionId ?? null,
     allowedTools: intersection.tools,
     timeoutMs,
+    model: input.model ?? null,
+    effort: input.effort ?? null,
     depth: requestDepth,
     config,
     store,

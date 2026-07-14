@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { handleClaudeRun } from './claudeRun.js';
+import { handleClaudeRun, claudeRunSchema } from './claudeRun.js';
 import { DEFAULT_RUN_TOOLS } from '../runner.js';
 import { JobStore } from '../jobs.js';
 import type { Config } from '../types.js';
@@ -145,6 +145,32 @@ describe('handleClaudeRun allowedTools enforcement', () => {
     expect(store.getJob(result.jobId)!.allowedTools).toBeNull();
   });
 
+  it('passes model and effort through to enqueue and persists them on the job row', () => {
+    const result = handleClaudeRun(
+      { project: 'fake', prompt: 'do x', model: 'claude-fable-5', effort: 'xhigh' },
+      store,
+      config,
+      0
+    );
+    expect(enqueueMock).toHaveBeenCalledTimes(1);
+    expect(enqueueMock.mock.calls[0][0].model).toBe('claude-fable-5');
+    expect(enqueueMock.mock.calls[0][0].effort).toBe('xhigh');
+
+    const job = store.getJob(result.jobId)!;
+    expect(job.model).toBe('claude-fable-5');
+    expect(job.effort).toBe('xhigh');
+  });
+
+  it('persists null model and effort when omitted (default behavior unchanged)', () => {
+    const result = handleClaudeRun({ project: 'fake', prompt: 'do x' }, store, config, 0);
+    expect(enqueueMock.mock.calls[0][0].model ?? null).toBeNull();
+    expect(enqueueMock.mock.calls[0][0].effort ?? null).toBeNull();
+
+    const job = store.getJob(result.jobId)!;
+    expect(job.model).toBeNull();
+    expect(job.effort).toBeNull();
+  });
+
   it('all 23 spoonworks read tools survive intersection', () => {
     handleClaudeRun(
       { project: 'fake', prompt: 'do x', allowedTools: SPOONWORKS_READ_TOOLS },
@@ -155,5 +181,27 @@ describe('handleClaudeRun allowedTools enforcement', () => {
     expect(enqueueMock).toHaveBeenCalledTimes(1);
     expect(enqueueMock.mock.calls[0][0].allowedTools).toEqual(SPOONWORKS_READ_TOOLS);
     expect(enqueueMock.mock.calls[0][0].allowedTools).toHaveLength(23);
+  });
+});
+
+describe('claudeRunSchema model/effort validation', () => {
+  const base = { project: 'fake', prompt: 'do x' };
+
+  it('accepts every valid effort level', () => {
+    for (const effort of ['low', 'medium', 'high', 'xhigh', 'max']) {
+      expect(claudeRunSchema.safeParse({ ...base, effort }).success).toBe(true);
+    }
+  });
+
+  it('rejects unknown effort values', () => {
+    for (const effort of ['ultra', 'HIGH', 'x-high', '', 42]) {
+      expect(claudeRunSchema.safeParse({ ...base, effort }).success).toBe(false);
+    }
+  });
+
+  it('accepts an optional model string and rejects an empty one', () => {
+    expect(claudeRunSchema.safeParse({ ...base, model: 'claude-opus-4-8' }).success).toBe(true);
+    expect(claudeRunSchema.safeParse({ ...base, model: '' }).success).toBe(false);
+    expect(claudeRunSchema.safeParse(base).success).toBe(true);
   });
 });

@@ -24,6 +24,10 @@ export type EnqueueParams = {
   sessionId: string | null;
   allowedTools: string[];
   timeoutMs: number;
+  /** Pinned model for this job; omitted/null = claude CLI default. */
+  model?: string | null;
+  /** Effort level for this job; omitted/null = claude CLI default. */
+  effort?: string | null;
   depth: number;
   config: Config;
   store: JobStore;
@@ -49,6 +53,8 @@ function startJob(params: EnqueueParams): void {
     sessionId: params.sessionId,
     allowedTools: params.allowedTools,
     timeoutMs: params.timeoutMs,
+    model: params.model ?? null,
+    effort: params.effort ?? null,
     depth: params.depth,
     config: params.config,
     store: params.store,
@@ -99,6 +105,10 @@ function onJobComplete(projectName: string, store: JobStore, config: Config): vo
       sessionId: next.sessionId,
       allowedTools: intersection.tools,
       timeoutMs: next.timeoutMs ?? DEFAULT_TIMEOUT_BY_KIND[next.kind] ?? 1_800_000,
+      // Re-apply the job's OWN persisted model/effort; NULL (incl. legacy
+      // rows from before these columns existed) = claude CLI defaults.
+      model: next.model,
+      effort: next.effort,
       depth: next.depth,
       config,
       store,
