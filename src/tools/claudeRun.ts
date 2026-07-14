@@ -22,7 +22,7 @@ export function handleClaudeRun(
   store: JobStore,
   config: Config,
   requestDepth: number
-): { jobId: string; state: 'queued' | 'running' } {
+): { jobId: string; state: 'queued' | 'running' | 'failed'; error?: string } {
   if (requestDepth >= config.maxDepth) {
     throw { code: 'recursion_limit_exceeded', message: `CLAUDE_MCP_DEPTH ${requestDepth} >= maxDepth ${config.maxDepth}` };
   }
@@ -33,7 +33,7 @@ export function handleClaudeRun(
     throw { code: 'unknown_project', message: `Project "${input.project}" is not registered. Known: ${registered.join(', ')}` };
   }
 
-  const tools = intersectTools(input.allowedTools ?? [], DEFAULT_RUN_TOOLS);
+  const intersection = intersectTools(input.allowedTools ?? [], DEFAULT_RUN_TOOLS);
   const timeoutMs = Math.min(input.timeoutMs ?? DEFAULT_TIMEOUT, 21_600_000);
 
   const job = store.createJob({
@@ -44,13 +44,24 @@ export function handleClaudeRun(
     depth: requestDepth,
   });
 
+  if (!intersection.ok) {
+    // Fail closed: an explicit allowedTools request that the server max fully
+    // rejects must never silently fall back to default tools.
+    const error =
+      `allowed_tools_rejected: none of the requested allowedTools are permitted by this server ` +
+      `(rejected: ${intersection.rejected.join(', ')}). ` +
+      `The job was not started and no default tools were substituted.`;
+    store.markFailed(job.id, error, null);
+    return { jobId: job.id, state: 'failed', error };
+  }
+
   enqueue({
     jobId: job.id,
     projectName: input.project,
     projectPath: project.path,
     prompt: input.prompt,
     sessionId: input.sessionId ?? null,
-    allowedTools: tools.split(' '),
+    allowedTools: intersection.tools,
     timeoutMs,
     depth: requestDepth,
     config,
