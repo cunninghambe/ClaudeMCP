@@ -78,6 +78,7 @@ export function runJob(params: RunJobParams): void {
   const args: string[] = [
     '-p',
     '--output-format=json',
+    '--fallback-model', 'claude-sonnet-5',
     '--permission-mode', 'default',
     '--allowed-tools', allowedTools.join(' '),
   ];
