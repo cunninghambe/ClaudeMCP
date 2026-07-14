@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DEFAULT_BUILD_TOOLS, intersectTools } from '../runner.js';
+import { DEFAULT_BUILD_TOOLS } from '../runner.js';
 import { enqueue } from '../queue.js';
 import { getProject, getProjects } from '../config.js';
 import type { JobStore } from '../jobs.js';
@@ -53,7 +53,8 @@ export function handleClaudeBuild(
   }
 
   const prompt = buildPrompt(input, project.defaultBranch);
-  const tools = intersectTools([], DEFAULT_BUILD_TOOLS);
+  // claude_build does not accept caller-supplied tools; always the build defaults
+  const tools = [...DEFAULT_BUILD_TOOLS];
   const timeoutMs = Math.min(input.timeoutMs ?? DEFAULT_TIMEOUT, 21_600_000);
 
   const job = store.createJob({
@@ -70,7 +71,7 @@ export function handleClaudeBuild(
     projectPath: project.path,
     prompt,
     sessionId: null,
-    allowedTools: tools.split(' '),
+    allowedTools: tools,
     timeoutMs,
     depth: requestDepth,
     config,

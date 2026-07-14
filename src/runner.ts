@@ -21,7 +21,10 @@ export type RunJobParams = {
   projectName: string;
 };
 
-// Server-maximum allowed tool list — callers cannot exceed this
+// Server-maximum allowed tool list — callers cannot exceed this.
+// Spoonworks MCP tools are listed by explicit name (read-only tools ONLY —
+// the spoonworks MCP also exposes write tools which must stay excluded, so
+// never replace these with a mcp__spoonworks__* wildcard).
 const SERVER_MAX_TOOLS = [
   'Bash',
   'Edit',
@@ -35,7 +38,30 @@ const SERVER_MAX_TOOLS = [
   'TodoWrite',
   'Agent',
   'mcp__paperclip__*',
-].join(' ');
+  'mcp__spoonworks__accounting_balance_sheet',
+  'mcp__spoonworks__accounting_cash_flow',
+  'mcp__spoonworks__accounting_chart_of_accounts',
+  'mcp__spoonworks__accounting_ledger',
+  'mcp__spoonworks__accounting_profit_loss',
+  'mcp__spoonworks__accounting_sales_tax',
+  'mcp__spoonworks__orders_get',
+  'mcp__spoonworks__orders_list',
+  'mcp__spoonworks__products_get',
+  'mcp__spoonworks__products_list',
+  'mcp__spoonworks__ingredients_get',
+  'mcp__spoonworks__ingredients_list',
+  'mcp__spoonworks__inventory_low_stock',
+  'mcp__spoonworks__inventory_oversell_alerts',
+  'mcp__spoonworks__promo_codes_get',
+  'mcp__spoonworks__promo_codes_list',
+  'mcp__spoonworks__promo_codes_stats',
+  'mcp__spoonworks__batches_list',
+  'mcp__spoonworks__contacts_list',
+  'mcp__spoonworks__recipes_get',
+  'mcp__spoonworks__settings_get',
+  'mcp__spoonworks__tax_deadlines_list',
+  'mcp__spoonworks__tax_deadlines_upcoming',
+];
 
 export const DEFAULT_RUN_TOOLS = [
   'Bash',
@@ -53,20 +79,42 @@ export const DEFAULT_RUN_TOOLS = [
 
 export const DEFAULT_BUILD_TOOLS = [...DEFAULT_RUN_TOOLS, 'Agent'];
 
-export function intersectTools(requested: string[], defaultTools: string[]): string {
-  if (requested.length === 0) return defaultTools.join(' ');
-  // Caller can only request tools that are in the server max set
-  const maxSet = SERVER_MAX_TOOLS.split(' ');
-  const allowed = requested.filter((t) => {
-    // Check exact match or wildcard match from server max
-    return maxSet.some((m) => {
-      if (m === t) return true;
-      if (m.endsWith('*') && t.startsWith(m.slice(0, -1))) return true;
-      if (t.endsWith('*') && m.startsWith(t.slice(0, -1))) return true;
-      return false;
-    });
-  });
-  return allowed.length > 0 ? allowed.join(' ') : defaultTools.join(' ');
+export type ToolIntersection =
+  | { ok: true; tools: string[] }
+  | { ok: false; rejected: string[] };
+
+/**
+ * Intersect a caller's requested tool list with SERVER_MAX_TOOLS.
+ *
+ * - No tools requested → the provided defaults (ok).
+ * - Requested tools → only the subset the server max permits (ok). A requested
+ *   wildcard (e.g. `mcp__spoonworks__*`) is expanded to the explicit server max
+ *   entries it covers — the raw wildcard is never passed through, so tools
+ *   outside the max set (e.g. spoonworks write tools) cannot be smuggled in.
+ * - Empty intersection → fail closed ({ ok: false }); callers must fail the
+ *   job. NEVER substitute defaults for an explicit request the server rejects.
+ */
+export function intersectTools(requested: string[], defaultTools: string[]): ToolIntersection {
+  if (requested.length === 0) return { ok: true, tools: [...defaultTools] };
+
+  const allowed = new Set<string>();
+  for (const t of requested) {
+    for (const m of SERVER_MAX_TOOLS) {
+      if (m === t) {
+        allowed.add(t);
+      } else if (m.endsWith('*') && t.startsWith(m.slice(0, -1))) {
+        // Requested tool is narrower than a server max wildcard → grant it
+        allowed.add(t);
+      } else if (t.endsWith('*') && m.startsWith(t.slice(0, -1))) {
+        // Requested wildcard covers this server max entry → grant only the
+        // narrower server max entry, never the requested wildcard itself
+        allowed.add(m);
+      }
+    }
+  }
+
+  if (allowed.size === 0) return { ok: false, rejected: [...requested] };
+  return { ok: true, tools: [...allowed] };
 }
 
 export function runJob(params: RunJobParams): void {

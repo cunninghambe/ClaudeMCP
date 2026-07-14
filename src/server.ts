@@ -43,7 +43,7 @@ function registerTools(server: McpServer, store: JobStore, config: Config, getDe
       project: z.string().min(1).describe('Project name from registry'),
       prompt: z.string().min(1).max(50_000).describe('Prompt to send to Claude Code'),
       sessionId: z.string().optional().describe('Resume an existing Claude session'),
-      allowedTools: z.array(z.string()).optional().describe('Tool allowlist (intersected with server max)'),
+      allowedTools: z.array(z.string()).optional().describe('Tool allowlist (intersected with server max; the job fails if no requested tool is permitted — defaults are never substituted)'),
       timeoutMs: z.number().int().min(1).max(21_600_000).optional().describe('Hard kill timeout in ms (default 1800000)'),
     },
     async (args) => {
