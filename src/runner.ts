@@ -136,7 +136,9 @@ export function runJob(params: RunJobParams): void {
   } else {
     args.push('--session-id', randomUUID());
   }
-  args.push(prompt);
+  // Prompt is piped via stdin instead of passed as a positional arg.
+  // Avoids cmd.exe quoting hazards on Windows (where `shell: true` is required
+  // to invoke the npm `claude.cmd` shim) and is harmless on POSIX.
 
   const childEnv = {
     ...process.env,
@@ -149,8 +151,12 @@ export function runJob(params: RunJobParams): void {
   const child = spawn(config.claudeBin, args, {
     cwd: projectPath,
     env: childEnv,
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: ['pipe', 'pipe', 'pipe'],
+    shell: process.platform === 'win32',
   });
+
+  child.stdin.write(prompt);
+  child.stdin.end();
 
   store.markRunning(jobId, child.pid ?? 0);
 
