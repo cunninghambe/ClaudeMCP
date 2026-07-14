@@ -11,6 +11,10 @@ export type CreateJobParams = {
   prompt: string;
   branch?: string | null;
   sessionId?: string | null;
+  /** Raw caller-requested allowlist. Omitted/empty → stored as NULL (defaults at dequeue). */
+  allowedTools?: string[] | null;
+  /** Requested timeout in ms. Omitted → stored as NULL (per-kind default at dequeue). */
+  timeoutMs?: number | null;
   depth: number;
 };
 
@@ -27,6 +31,8 @@ export type JobRow = {
   error: string | null;
   session_id: string | null;
   commit_sha: string | null;
+  allowed_tools: string | null;
+  timeout_ms: number | null;
   depth: number;
   enqueued_at: string;
   started_at: string | null;
@@ -47,6 +53,8 @@ CREATE TABLE IF NOT EXISTS jobs (
   error TEXT,
   session_id TEXT,
   commit_sha TEXT,
+  allowed_tools TEXT,
+  timeout_ms INTEGER,
   depth INTEGER NOT NULL DEFAULT 0,
   enqueued_at TEXT NOT NULL,
   started_at TEXT,
@@ -59,6 +67,21 @@ CREATE INDEX IF NOT EXISTS idx_jobs_state_enqueued ON jobs(state, enqueued_at);
 const OUTPUT_TRUNCATE_BYTES = 50_000;
 const COMMIT_SHA_RE = /FINAL COMMIT:\s*([0-9a-f]{7,40})/i;
 const OLD_JOBS_DAYS = 30;
+
+function parseAllowedTools(raw: string | null): string[] | null {
+  if (raw === null) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (Array.isArray(parsed) && parsed.every((t): t is string => typeof t === 'string')) {
+      return parsed;
+    }
+  } catch {
+    // fall through
+  }
+  // Unparseable/malformed value (should not happen — we write it) is treated
+  // as an omitted allowlist, i.e. the same trust level as any default job.
+  return null;
+}
 
 function rowToJob(row: JobRow): Job {
   return {
@@ -74,6 +97,8 @@ function rowToJob(row: JobRow): Job {
     error: row.error,
     sessionId: row.session_id,
     commitSha: row.commit_sha,
+    allowedTools: parseAllowedTools(row.allowed_tools),
+    timeoutMs: row.timeout_ms,
     depth: row.depth,
     enqueuedAt: row.enqueued_at,
     startedAt: row.started_at,
@@ -105,8 +130,27 @@ export class JobStore {
     }
     this.db.pragma('journal_mode = WAL');
     this.db.exec(SCHEMA);
+    this.migrate();
     this.recoverInterrupted();
     this.scheduleCleanup();
+  }
+
+  /**
+   * Idempotent column additions for DBs created before these columns existed
+   * (CREATE TABLE IF NOT EXISTS does not touch an existing table).
+   * Existing rows keep NULL → default behavior at dequeue.
+   */
+  private migrate(): void {
+    const cols = this.db.prepare(`PRAGMA table_info(jobs)`).all() as { name: string }[];
+    const names = new Set(cols.map((c) => c.name));
+    if (!names.has('allowed_tools')) {
+      this.db.exec(`ALTER TABLE jobs ADD COLUMN allowed_tools TEXT`);
+      log.info('migrated jobs table: added allowed_tools column');
+    }
+    if (!names.has('timeout_ms')) {
+      this.db.exec(`ALTER TABLE jobs ADD COLUMN timeout_ms INTEGER`);
+      log.info('migrated jobs table: added timeout_ms column');
+    }
   }
 
   private recoverInterrupted(): void {
@@ -137,10 +181,15 @@ export class JobStore {
   createJob(params: CreateJobParams): Job {
     const id = randomUUID();
     const now = new Date().toISOString();
+    // Empty allowlist means "omitted" (same as null) — defaults apply.
+    const allowedTools =
+      params.allowedTools && params.allowedTools.length > 0
+        ? JSON.stringify(params.allowedTools)
+        : null;
     this.db.prepare(`
-      INSERT INTO jobs (id, kind, project_name, prompt, branch, state, session_id, depth, enqueued_at)
-      VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?)
-    `).run(id, params.kind, params.projectName, params.prompt, params.branch ?? null, params.sessionId ?? null, params.depth, now);
+      INSERT INTO jobs (id, kind, project_name, prompt, branch, state, session_id, allowed_tools, timeout_ms, depth, enqueued_at)
+      VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?)
+    `).run(id, params.kind, params.projectName, params.prompt, params.branch ?? null, params.sessionId ?? null, allowedTools, params.timeoutMs ?? null, params.depth, now);
     return this.getJob(id)!;
   }
 

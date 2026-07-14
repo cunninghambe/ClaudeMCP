@@ -21,6 +21,10 @@ export type Job = {
   error: string | null;
   sessionId: string | null;
   commitSha: string | null;
+  /** Raw caller-requested allowlist; null = omitted (defaults apply at dequeue). */
+  allowedTools: string[] | null;
+  /** Requested timeout in ms; null = omitted (per-kind default applies at dequeue). */
+  timeoutMs: number | null;
   depth: number;
   enqueuedAt: string;
   startedAt: string | null;

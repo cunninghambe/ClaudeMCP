@@ -62,6 +62,9 @@ export function handleClaudeBuild(
     projectName: input.project,
     prompt,
     branch: input.branch,
+    // No caller allowlist for builds (NULL → build defaults at dequeue);
+    // persist the timeout so queued builds keep it.
+    timeoutMs,
     depth: requestDepth,
   });
 

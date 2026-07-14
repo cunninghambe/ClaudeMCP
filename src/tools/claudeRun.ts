@@ -41,6 +41,10 @@ export function handleClaudeRun(
     projectName: input.project,
     prompt: input.prompt,
     sessionId: input.sessionId ?? null,
+    // Persist the RAW request so the queue re-applies the caller's own
+    // allowlist (re-intersected fail-closed) at dequeue — never defaults.
+    allowedTools: input.allowedTools ?? null,
+    timeoutMs,
     depth: requestDepth,
   });
 

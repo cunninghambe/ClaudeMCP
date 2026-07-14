@@ -126,6 +126,25 @@ describe('handleClaudeRun allowedTools enforcement', () => {
     expect(enqueueMock.mock.calls[0][0].allowedTools).toEqual(DEFAULT_RUN_TOOLS);
   });
 
+  it('persists the raw requested allowedTools and effective timeoutMs on the job row', () => {
+    const result = handleClaudeRun(
+      { project: 'fake', prompt: 'do x', allowedTools: ['Bash', 'NotATool'], timeoutMs: 111_111 },
+      store,
+      config,
+      0
+    );
+    const job = store.getJob(result.jobId)!;
+    // Raw request persisted (not the intersected list) so dequeue can re-run
+    // the same fail-closed intersection as defense in depth.
+    expect(job.allowedTools).toEqual(['Bash', 'NotATool']);
+    expect(job.timeoutMs).toBe(111_111);
+  });
+
+  it('persists null allowedTools when the caller omits the allowlist', () => {
+    const result = handleClaudeRun({ project: 'fake', prompt: 'do x' }, store, config, 0);
+    expect(store.getJob(result.jobId)!.allowedTools).toBeNull();
+  });
+
   it('all 23 spoonworks read tools survive intersection', () => {
     handleClaudeRun(
       { project: 'fake', prompt: 'do x', allowedTools: SPOONWORKS_READ_TOOLS },
